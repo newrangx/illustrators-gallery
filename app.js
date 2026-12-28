@@ -1,4 +1,4 @@
-/* 일러스트레이터 화풍 갤러리 — app.js (2026-12-28) */
+/* 일러스트레이터 스터디 — app.js (2026-12-29) */
 (function () {
   'use strict';
   var D = window.GALLERY_DATA;
@@ -15,7 +15,7 @@
   }
 
   /* ── 상태 ── */
-  var state = { tab: 'all', tags: new Set(), q: '', favOnly: false };
+  var state = { tab: 'all', tags: new Set(), q: '', favOnly: false, area: '' };
   var FKEY = 'illustrators-gallery-favs-v1';
   var CKEY = 'illustrators-gallery-cmp-v1';
   var TKEY = 'illustrators-gallery-theme';
@@ -72,7 +72,7 @@
       var b = e.target.closest('[data-axis-tag]'); if (!b) return;
       state.tab = 'all'; state.q = ''; $('q').value = '';
       state.tags = new Set([b.getAttribute('data-axis-tag')]);
-      state.favOnly = false;
+      state.favOnly = false; state.area = '';
       renderAll();
       window.scrollTo({ top: 0, behavior: 'smooth' });
       toast('취향 축 ‘' + b.getAttribute('data-axis-tag') + '’ 화풍만 모아 봤습니다');
@@ -132,6 +132,28 @@
   renderTags();
   window.addEventListener('resize', function () { renderTags(); });
 
+  /* ── 지역권 칩 ── */
+  var AREAS = (META.areas || []);
+  function areaRegions(name) {
+    for (var i = 0; i < AREAS.length; i++) if (AREAS[i].name === name) return AREAS[i].regions || [];
+    return [];
+  }
+  function renderAreas() {
+    $('areaChips').innerHTML = AREAS.map(function (ar) {
+      return '<button type="button" class="tchip" data-area="' + esc(ar.name) + '">' + esc(ar.name) + ' <small>' + ar.count + '</small></button>';
+    }).join('');
+    Array.prototype.forEach.call($('areaChips').children, function (b) {
+      b.classList.toggle('on', state.area === b.getAttribute('data-area'));
+    });
+  }
+  $('areaChips').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-area]'); if (!b) return;
+    var nm = b.getAttribute('data-area');
+    state.area = (state.area === nm) ? '' : nm;
+    renderAll();
+  });
+  renderAreas();
+
   /* ── 검색 / 초기화 ── */
   var qTimer = 0;
   $('q').addEventListener('input', function () {
@@ -139,7 +161,7 @@
     qTimer = setTimeout(function () { state.q = $('q').value.trim(); renderAll(); }, 120);
   });
   function resetFilters() {
-    state.tab = 'all'; state.tags = new Set(); state.q = ''; state.favOnly = false; $('q').value = '';
+    state.tab = 'all'; state.tags = new Set(); state.q = ''; state.favOnly = false; state.area = ''; $('q').value = '';
     renderAll();
   }
   $('resetBtn').addEventListener('click', resetFilters);
@@ -166,6 +188,7 @@
     if (state.tab === 'must' && !a.must) return false;
     if ((state.tab === 'book' || state.tab === 'sns' || state.tab === 'poster') && a.cats.indexOf(state.tab) < 0) return false;
     if ((state.tab === 'kr' || state.tab === 'jp' || state.tab === 'intl') && a.group !== state.tab) return false;
+    if (state.area && areaRegions(state.area).indexOf(a.region) < 0) return false;
     if (state.favOnly && !isFav(a.id)) return false;
     if (state.tags.size) {
       var ok = true; state.tags.forEach(function (t) { if (a.tags.indexOf(t) < 0) ok = false; }); if (!ok) return false;
@@ -222,12 +245,15 @@
     Array.prototype.forEach.call($('tagChips').children, function (b) {
       b.classList.toggle('on', state.tags.has(b.getAttribute('data-tag')));
     });
+    Array.prototype.forEach.call($('areaChips').children, function (b) {
+      b.classList.toggle('on', state.area === b.getAttribute('data-area'));
+    });
     // 헤더 버튼
     $('favCount').textContent = favs.length;
     $('cmpCount').textContent = cmp.length;
     $('favBtn').classList.toggle('on', state.favOnly);
     $('cmpBtn').classList.toggle('on', cmp.length > 0);
-    var hasFilter = state.tab !== 'all' || state.tags.size > 0 || state.q !== '' || state.favOnly;
+    var hasFilter = state.tab !== 'all' || state.tags.size > 0 || state.q !== '' || state.favOnly || state.area !== '';
     $('resetBtn').hidden = !hasFilter;
 
     var list = sortArtists(ARTISTS.filter(pass));
@@ -236,6 +262,7 @@
     $('resultCount').textContent = list.length + '명 표시 / 전체 ' + ARTISTS.length + '명';
     var info = [];
     if (state.tab !== 'all') info.push('탭: ' + tabLabel(state.tab));
+    if (state.area) info.push('지역권: ' + state.area);
     if (state.tags.size) info.push('화풍: ' + Array.from(state.tags).join(' + '));
     if (state.q) info.push('검색: “' + state.q + '”');
     if (state.favOnly) info.push('찜만 보기');
@@ -369,7 +396,7 @@
       if (tg) {
         var t = tg.getAttribute('data-tag');
         closeModal($('detailModal'));
-        state.tab = 'all'; state.q = ''; $('q').value = ''; state.favOnly = false;
+        state.tab = 'all'; state.q = ''; $('q').value = ''; state.favOnly = false; state.area = '';
         state.tags = new Set([t]);
         renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' });
         toast('‘' + t + '’ 화풍만 모아 봤습니다');
