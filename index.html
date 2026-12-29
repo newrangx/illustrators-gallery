@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>일러스트레이터 스터디 — 화풍으로 찾아보는 165인</title>
-<meta name="description" content="화풍으로 찾아보는 일러스트레이터 스터디. 국내·일본·아시아·유럽·북미 165인(꼭 알아야 할 작가 37인 포함), 대표작 이미지 420장, 팔레트·프롬프트 포인트·2인 비교.">
-<meta property="og:title" content="일러스트레이터 스터디 — 화풍으로 찾아보는 165인">
-<meta property="og:description" content="화풍 태그·색감·질감·프롬프트 포인트로 찾아보는 일러스트레이터 165인 스터디. 핀터레스트 ‘그림’ 보드 취향 축 반영.">
+<title>그림 작가 스터디 — 화풍으로 찾아보는 165인</title>
+<meta name="description" content="벤치마킹 전용 그림 작가 스터디. 국내·일본·아시아·유럽·북미 165인(꼭 알아야 할 작가 37인 포함), 대표작 이미지 421장. 미확인·확인 완료·찜하기·숨기기·관심 없음 4분류로 취향을 정리합니다.">
+<meta property="og:title" content="그림 작가 스터디 — 화풍으로 찾아보는 165인">
+<meta property="og:description" content="벤치마킹 전용 그림 작가 165인 스터디. 작가별 기사형 프로필·대표작 이미지와 공식 사이트·인스타그램·쇼핑몰 바로가기, 미확인·확인 완료·찜하기·숨기기·관심 없음 분류.">
 <meta property="og:type" content="website">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
@@ -21,14 +21,13 @@
         <svg viewBox="0 0 40 40" width="30" height="30"><rect x="2" y="2" width="36" height="36" rx="10" fill="var(--accent)"/><circle cx="14" cy="15" r="5" fill="#f2c230"/><circle cx="26" cy="15" r="5" fill="#e85d4a"/><circle cx="20" cy="26" r="5" fill="#2bb3a3"/></svg>
       </span>
       <div class="brand-txt">
-        <h1>일러스트레이터 스터디</h1>
-        <p class="sub">화풍으로 찾아보는 일러스트레이터 <b id="statTotal">165</b>인 · 대표작 이미지 <b id="statImg">160</b>인</p>
+        <h1>그림 작가 스터디</h1>
+        <p class="sub">화풍으로 찾아보는 그림 작가 <b id="statTotal">165</b>인 · 대표작 이미지 <b id="statImg">421</b>장</p>
       </div>
     </div>
     <div class="top-actions">
-      <button id="favBtn" class="pill" type="button" title="찜한 작가만 보기">♥<span class="lbl"> 찜</span> <b id="favCount">0</b></button>
-      <button id="cmpBtn" class="pill" type="button" title="2인 나란히 비교">⇄<span class="lbl"> 비교</span> <b id="cmpCount">0</b>/2</button>
-      <span id="syncPill" class="pill sync" title="폰·PC 찜 동기화 (DSync)"><i></i><span id="syncText">연결 중</span></span>
+      <button id="shuffleBtn" class="pill shuffle" type="button" title="목록 순서를 다시 섞습니다">🔀<span class="lbl"> 다시 섞기</span></button>
+      <span id="syncPill" class="pill sync" title="폰·PC 분류 동기화 (DSync)"><i></i><span id="syncText">연결 중</span></span>
       <button id="themeBtn" class="icon-btn" type="button" aria-label="다크 모드 전환" title="다크 모드 전환">◐</button>
     </div>
   </div>
@@ -47,7 +46,7 @@
       <p class="taste-lead">한성 님의 핀터레스트 <b>‘그림’ 보드(핀 234개)</b>에서 확인한 취향 결입니다. 축을 누르면 그 화풍 태그의 작가만 모아 봅니다.</p>
       <div class="taste-axes" id="tasteAxes"></div>
       <div class="taste-foot">
-        <a class="btn-link" href="https://kr.pinterest.com/pinxsung/%EA%B7%B8%EB%A6%BC/" target="_blank" rel="noopener">핀터레스트 ‘그림’ 보드 열기 ↗</a>
+        <a class="btn-link" href="https://kr.pinterest.com/pinxsung/%EA%B7%B8%EB%A6%BC/" target="_blank" rel="noopener noreferrer">핀터레스트 ‘그림’ 보드 열기 ↗</a>
         <span class="taste-note">보드 취향 축: Georges Lepape(아르데코) · Jacques &amp; Lise OSKAR(빈티지 그림책) · Corot(고전 풍경) · 넓은 여백의 판화/과슈 풍경 · 보색 기하학 동화</span>
       </div>
     </div>
@@ -68,6 +67,7 @@
       <button id="resetBtn" class="ghost-btn" type="button" hidden>필터 초기화 ✕</button>
     </div>
     <div class="areachips" id="areaChips" aria-label="지역권"></div>
+    <div class="catrow" id="catChips" aria-label="작가 유형"></div>
     <div class="tagchips" id="tagChips" aria-label="화풍 태그"></div>
   </div>
 </section>
@@ -75,6 +75,7 @@
 <div class="wrap result-line">
   <span id="resultCount"></span>
   <span id="activeInfo" class="active-info"></span>
+  <span class="sort-note">무작위 순서 고정 · 상단 ‘다시 섞기’로 새로 섞기</span>
 </div>
 
 <main class="wrap">
@@ -86,8 +87,8 @@
 </main>
 
 <footer class="wrap foot">
-  <p><b>출처</b> — 현역 50인: 뮤대리 조사 <i>유명일러스트레이터 SNS·국내보완</i>(2026-12-28) / 확장 94인(국내·일본 고전 판화·아시아·아프리카·중남미·유럽·북미): 작가 공식 사이트·인스타그램 공개 이미지·알라딘 도서 표지, 고전·꼭 알아야 할 작가 37인: Wikimedia Commons 퍼블릭 도메인·CC 및 각 공식 사이트. 모든 이미지는 화풍 참고용이며 저작권은 각 작가·권리자에게 있습니다.</p>
-  <p>이미지 클릭 없이 카드를 누르면 <b>작가 상세</b>(그림 최상단 → 소개·화풍·팔레트·프롬프트 포인트)가 열립니다. <b>ESC</b> 또는 바깥을 누르면 닫힙니다. · 제작: 피클 (2026-12-29)</p>
+  <p><b>출처</b> — 현역 50인: 뮤대리 조사 <i>유명일러스트레이터 SNS·국내보완</i>(2026-12-28) / 확장 94인(국내·일본 고전 판화·아시아·아프리카·중남미·유럽·북미): 작가 공식 사이트·인스타그램 공개 이미지·알라딘 도서 표지, 고전·꼭 알아야 할 작가 37인: Wikimedia Commons 퍼블릭 도메인·CC 및 각 공식 사이트. 존 클라센·크리스티안 로빈슨 대표 이미지는 도서 표지(Open Library · 작가 공식 사이트)로 교체했습니다. 모든 이미지는 화풍 참고용이며 저작권은 각 작가·권리자에게 있습니다.</p>
+  <p><b>그림 작가 스터디</b> — 벤치마킹 전용 작가 프로필 아카이브(165인 · 대표작 이미지 421장). 카드를 누르면 <b>작가 상세</b>(작품 이미지 → 기사형 단일 프로필 → 바로가기)가 열리고, 상단 분류 탭과 연동되는 <b>확인 완료 · 찜하기 · 숨기기 · 관심 없음</b> 4분류로 정리합니다. <b>관심 없음</b>은 사유 칩(누적 선택순 정렬) + 직접 메모와 함께 저장되고 실행 취소할 수 있습니다. <b>ESC</b> 또는 바깥을 누르면 닫힙니다. · 제작: 피클 (2026-12-29)</p>
 </footer>
 
 <!-- 작가 상세 모달 -->
@@ -99,16 +100,26 @@
   </div>
 </div>
 
-<!-- 2인 비교 모달 -->
-<div class="modal" id="cmpModal" hidden role="dialog" aria-modal="true" aria-labelledby="cmpTitle">
-  <div class="modal-backdrop" data-close="cmp"></div>
-  <div class="modal-card cmp-card" role="document">
-    <button class="x" type="button" data-close="cmp" aria-label="닫기">✕</button>
-    <div class="cmp-head">
-      <h2 id="cmpTitle">2인 나란히 비교</h2>
-      <p id="cmpSub">작가 카드의 ⇄ 버튼으로 최대 2명을 담아 비교합니다.</p>
+<!-- 관심 없음 사유 모달 -->
+<div class="modal" id="reasonModal" hidden role="dialog" aria-modal="true" aria-labelledby="reasonTitle">
+  <div class="modal-backdrop" data-close="reason"></div>
+  <div class="modal-card reason-card" role="document">
+    <button class="x" type="button" data-close="reason" aria-label="닫기">✕</button>
+    <div class="reason-head">
+      <h2 id="reasonTitle">관심 없음 — 어떤 점이 취향에 맞지 않나요?</h2>
+      <p class="reason-sub"><b id="reasonArtist"></b> · 복수 선택 + 직접 메모 · 저장하면 목록에서 즉시 숨겨집니다. 사유는 누적 선택 횟수가 많은 순서로 앞에 정렬됩니다.</p>
     </div>
-    <div id="cmpBody"></div>
+    <div id="reasonChips" class="reason-chips" role="group" aria-label="관심 없음 사유"></div>
+    <label class="reason-memo-wrap">
+      <span class="sr">직접 메모</span>
+      <textarea id="reasonMemo" rows="3" maxlength="300" placeholder="직접 메모 (선택) — 예: 얼굴만 크게 나오는 스타일은 별로"></textarea>
+    </label>
+    <div class="reason-foot">
+      <button id="reasonClear" class="ghost-btn" type="button" hidden>분류 해제</button>
+      <span class="spacer"></span>
+      <button id="reasonCancel" class="ghost-btn" type="button">취소</button>
+      <button id="reasonSave" class="d-btn primary" type="button">관심 없음으로 저장</button>
+    </div>
   </div>
 </div>
 

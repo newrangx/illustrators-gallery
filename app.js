@@ -1,4 +1,5 @@
-/* 일러스트레이터 스터디 — app.js (2026-12-29) */
+/* 그림 작가 스터디 — app.js (2026-12-29)
+   벤치마킹 전용: 4분류(확인 완료·찜하기·숨기기·관심 없음) · 사유 칩 · 랜덤 1회 고정 · 기사형 단일 프로필 · 바로가기 */
 (function () {
   'use strict';
   var D = window.GALLERY_DATA;
@@ -13,29 +14,104 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
+  function clone(o) { return o == null ? null : JSON.parse(JSON.stringify(o)); }
 
-  /* ── 상태 ── */
-  var state = { tab: 'all', tags: new Set(), q: '', favOnly: false, area: '' };
-  var FKEY = 'illustrators-gallery-favs-v1';
-  var CKEY = 'illustrators-gallery-cmp-v1';
+  /* ── 분류 4종 / 저장 ── */
+  var SKEY = 'illustrators-gallery-class-v2';
+  var FKEY = 'illustrators-gallery-favs-v1';   /* 기존 찜 키 — 호환 유지 */
   var TKEY = 'illustrators-gallery-theme';
-  var favs = [];
-  var cmp = [];
-  try { favs = JSON.parse(localStorage.getItem(FKEY) || '[]'); if (!Array.isArray(favs)) favs = []; } catch (e) { favs = []; }
-  try { cmp = JSON.parse(localStorage.getItem(CKEY) || '[]'); if (!Array.isArray(cmp)) cmp = []; } catch (e) { cmp = []; }
-  cmp = cmp.filter(function (id) { return BY_ID[id]; }).slice(0, 2);
-  favs = favs.filter(function (id) { return BY_ID[id]; });
-  function saveFavs() { try { localStorage.setItem(FKEY, JSON.stringify(favs)); } catch (e) {} }
-  function saveCmp() { try { localStorage.setItem(CKEY, JSON.stringify(cmp)); } catch (e) {} }
-  function isFav(id) { return favs.indexOf(id) >= 0; }
-  function isCmp(id) { return cmp.indexOf(id) >= 0; }
+  var STATES = ['done', 'want', 'hide', 'nope'];
+  var STATE_LABEL = { done: '확인 완료', want: '찜하기', hide: '숨기기', nope: '관심 없음' };
+  var SVG = {
+    done: '<svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>',
+    want: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21.2l7.8-7.8 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>',
+    hide: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg>',
+    nope: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="5.6" y1="5.6" x2="18.4" y2="18.4"/></svg>'
+  };
 
-  /* ── toast ── */
-  var toastTimer = 0;
-  function toast(msg) {
-    var t = $('toast'); t.textContent = msg; t.hidden = false;
-    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.hidden = true; }, 2200);
+  /* 관심 없음 사유 칩 18개 */
+  var REASONS = [
+    { code: 'childish', label: '화풍이 너무 유아·아동용' },
+    { code: 'caricature', label: '너무 과장·캐리커처' },
+    { code: 'too_dark', label: '너무 어둡고 무거움' },
+    { code: 'digital_cold', label: '너무 차갑고 디지털 느낌' },
+    { code: 'color_loud', label: '색감이 과함/촌스러움' },
+    { code: 'line_rough', label: '선이 거칠고 산만함' },
+    { code: 'no_space', label: '여백이 부족함' },
+    { code: 'bg_dense', label: '배경 밀도가 너무 빽빽함' },
+    { code: 'figure_off', label: '인물 비율/표정이 취향 아님' },
+    { code: 'cg_ai', label: '3D/AI 느낌 강함' },
+    { code: 'too_minimal', label: '너무 미니멀/단순함' },
+    { code: 'too_decor', label: '너무 장식적/고전적' },
+    { code: 'comic', label: '만화·웹툰풍에 치우침' },
+    { code: 'commercial', label: '상업 광고 느낌이 강함' },
+    { code: 'monochrome', label: '흑백·무채색 위주' },
+    { code: 'narrow_topic', label: '특정 주제에 한정됨' },
+    { code: 'flat_texture', label: '질감이 밋밋함' },
+    { code: 'familiar', label: '이미 많이 본 익숙한 화풍' }
+  ];
+  var REASON_BY = {};
+  REASONS.forEach(function (r) { REASON_BY[r.code] = r; });
+
+  var items = {};
+  (function loadLocal() {
+    try {
+      var raw = JSON.parse(localStorage.getItem(SKEY) || 'null');
+      if (raw && raw.items && typeof raw.items === 'object') {
+        Object.keys(raw.items).forEach(function (id) {
+          if (!BY_ID[id]) return;
+          var ni = normItem(raw.items[id]); if (ni) items[id] = ni;
+        });
+      }
+    } catch (e) {}
+    /* 기존 찜 목록 마이그레이션 (새 기록이 없는 작가만) */
+    try {
+      var favs = JSON.parse(localStorage.getItem(FKEY) || '[]');
+      if (Array.isArray(favs)) favs.forEach(function (id) {
+        if (BY_ID[id] && !items[id]) items[id] = { v: 'want', at: 0 };
+      });
+    } catch (e) {}
+  })();
+
+  function normItem(e) {
+    if (!e || typeof e !== 'object') return null;
+    var v = (e.v === 'done' || e.v === 'want' || e.v === 'hide' || e.v === 'nope' || e.v === '') ? e.v : '';
+    var out = { v: v, at: Number(e.at) || 0 };
+    if (v === 'nope') {
+      var ch = [], seen = {};
+      if (Array.isArray(e.chips)) e.chips.forEach(function (c) { if (REASON_BY[c] && !seen[c]) { seen[c] = 1; ch.push(c); } });
+      if (ch.length) out.chips = ch;
+      var memo = typeof e.memo === 'string' ? e.memo.trim().slice(0, 300) : '';
+      if (memo) out.memo = memo;
+      if (ch.length || memo) out.mat = Number(e.mat) || out.at;
+    }
+    return out;
   }
+  function clsOf(id) { var e = items[id]; return (e && e.v) || ''; }
+  function wantIds() { return Object.keys(items).filter(function (id) { return items[id] && items[id].v === 'want'; }); }
+  function reasonSavedCount(id) { var e = items[id]; return (e && e.v === 'nope' && e.chips) ? e.chips.length : 0; }
+  function counts() {
+    var c = { unseen: 0, done: 0, want: 0, hide: 0, nope: 0, all: ARTISTS.length };
+    ARTISTS.forEach(function (a) { var v = clsOf(a.id); if (v) c[v]++; else c.unseen++; });
+    return c;
+  }
+
+  /* ── toast (행동 버튼 포함) ── */
+  var toastTimer = 0, toastFn = null;
+  function hideToast() { $('toast').hidden = true; toastFn = null; }
+  function toast(msg, action) {
+    var t = $('toast');
+    t.innerHTML = '<span class="toast-msg">' + esc(msg) + '</span>' +
+      (action && action.label ? '<button type="button" id="toastAct" class="toast-act">' + esc(action.label) + '</button>' : '');
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastFn = (action && action.fn) || null;
+    toastTimer = setTimeout(hideToast, action && action.label ? 6500 : 2400);
+  }
+  $('toast').addEventListener('click', function (e) {
+    if (!e.target.closest('#toastAct')) return;
+    var fn = toastFn; hideToast(); if (fn) fn();
+  });
 
   /* ── 테마 ── */
   function applyTheme(th) {
@@ -51,8 +127,9 @@
   });
 
   /* ── 상단 통계 ── */
+  var imgTotal = ARTISTS.reduce(function (n, a) { return n + a.imgs.length; }, 0);
   $('statTotal').textContent = META.total;
-  $('statImg').textContent = META.withImg;
+  $('statImg').textContent = imgTotal;
 
   /* ── 취향 배너 ── */
   var tasteBody = $('tasteBody'), tasteToggle = $('tasteToggle');
@@ -70,19 +147,46 @@
     }).join('');
     box.addEventListener('click', function (e) {
       var b = e.target.closest('[data-axis-tag]'); if (!b) return;
-      state.tab = 'all'; state.q = ''; $('q').value = '';
+      state.tab = 'all'; state.cat = 'all'; state.q = ''; $('q').value = '';
       state.tags = new Set([b.getAttribute('data-axis-tag')]);
-      state.favOnly = false; state.area = '';
+      state.area = '';
       renderAll();
       window.scrollTo({ top: 0, behavior: 'smooth' });
       toast('취향 축 ‘' + b.getAttribute('data-axis-tag') + '’ 화풍만 모아 봤습니다');
     });
   })();
 
-  /* ── 탭 ── */
+  /* ── 상태 ── */
+  var state = { tab: 'unseen', cat: 'all', tags: new Set(), q: '', area: '' };
   var TABS = [
+    { k: 'unseen', label: '미확인', hint: '기본 랜덤' },
+    { k: 'done', label: '확인 완료' },
+    { k: 'want', label: '찜하기' },
+    { k: 'hide', label: '숨기기' },
+    { k: 'nope', label: '관심 없음' },
+    { k: 'all', label: '전체' }
+  ];
+  function tabLabel(k) { for (var i = 0; i < TABS.length; i++) if (TABS[i].k === k) return TABS[i].label; return k; }
+
+  function buildTabs() {
+    $('tabs').innerHTML = TABS.map(function (t) {
+      var ttl = t.hint ? ' title="' + esc(t.label + ' (' + t.hint + ') — 랜덤으로 한 번 섞인 고정 순서') + '"' : '';
+      return '<button type="button" role="tab" class="tab ' + t.k + '" data-tab="' + t.k + '"' + ttl + '>' +
+        esc(t.label) + ' <small class="tcnt" data-cnt="' + t.k + '">0</small></button>';
+    }).join('');
+    $('tabs').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-tab]'); if (!b) return;
+      state.tab = b.getAttribute('data-tab');
+      renderAll();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  }
+  buildTabs();
+
+  /* ── 작가 유형(기존 카테고리 필터) ── */
+  var CATS = [
     { k: 'all', label: '전체' },
-    { k: 'must', label: '꼭 알아야 할 작가', cls: 'must' },
+    { k: 'must', label: '꼭 알아야 할 작가' },
     { k: 'book', label: '동화책·그림책' },
     { k: 'sns', label: 'SNS·현대' },
     { k: 'poster', label: '포스터·에디토리얼' },
@@ -90,20 +194,23 @@
     { k: 'jp', label: '일본' },
     { k: 'intl', label: '해외' }
   ];
-  function tabLabel(k) { for (var i = 0; i < TABS.length; i++) if (TABS[i].k === k) return TABS[i].label; return k; }
-  function buildTabs() {
-    $('tabs').innerHTML = TABS.map(function (t) {
-      return '<button type="button" role="tab" class="tab ' + (t.cls || '') + '" data-tab="' + t.k + '">' + esc(t.label) + ' <small>' + META.tabs[t.k] + '</small></button>';
+  function catLabel(k) { for (var i = 0; i < CATS.length; i++) if (CATS[i].k === k) return CATS[i].label; return k; }
+  function renderCats() {
+    $('catChips').innerHTML = '<span class="catlbl">작가 유형</span>' + CATS.map(function (c) {
+      return '<button type="button" class="cchip" data-cat="' + c.k + '">' + esc(c.label) + ' <small>' + (META.tabs[c.k] || 0) + '</small></button>';
     }).join('');
-    $('tabs').addEventListener('click', function (e) {
-      var b = e.target.closest('[data-tab]'); if (!b) return;
-      state.tab = b.getAttribute('data-tab');
-      renderAll();
+    Array.prototype.forEach.call($('catChips').children, function (b) {
+      if (b.getAttribute && b.getAttribute('data-cat')) b.classList.toggle('on', state.cat === b.getAttribute('data-cat'));
     });
   }
-  buildTabs();
+  $('catChips').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-cat]'); if (!b) return;
+    state.cat = b.getAttribute('data-cat');
+    renderAll();
+  });
+  renderCats();
 
-  /* ── 태그 칩 ── */
+  /* ── 화풍 태그 칩 ── */
   var tagOpen = false;
   function renderTags() {
     var narrow = window.matchMedia && window.matchMedia('(max-width:720px)').matches;
@@ -161,112 +268,149 @@
     qTimer = setTimeout(function () { state.q = $('q').value.trim(); renderAll(); }, 120);
   });
   function resetFilters() {
-    state.tab = 'all'; state.tags = new Set(); state.q = ''; state.favOnly = false; state.area = ''; $('q').value = '';
+    state.tab = 'unseen'; state.cat = 'all'; state.tags = new Set(); state.q = ''; state.area = '';
+    $('q').value = '';
     renderAll();
   }
   $('resetBtn').addEventListener('click', resetFilters);
   $('emptyReset').addEventListener('click', resetFilters);
 
-  /* ── 좋아요 / 비교 헤더 버튼 ── */
-  $('favBtn').addEventListener('click', function () {
-    state.favOnly = !state.favOnly; renderAll();
-    if (state.favOnly) toast('찜한 작가 ' + favs.length + '명만 보고 있습니다');
-  });
-  $('cmpBtn').addEventListener('click', function () {
-    if (!cmp.length) { toast('비교할 작가를 카드의 ⇄ 버튼으로 담아 주세요'); return; }
-    openCompare();
-  });
+  /* ── 랜덤 셔플: 페이지 진입/새로고침 시 1회 고정, ‘다시 섞기’로만 변경 ── */
+  var shuffleIndex = {};
+  function shuffleAll() {
+    var ids = ARTISTS.map(function (a) { return a.id; });
+    for (var i = ids.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = ids[i]; ids[i] = ids[j]; ids[j] = t;
+    }
+    shuffleIndex = {};
+    ids.forEach(function (id, i) { shuffleIndex[id] = i; });
+  }
+  shuffleAll();
+  function reshuffle() {
+    shuffleAll();
+    renderAll();
+    toast('목록 순서를 다시 섞었습니다');
+  }
+  $('shuffleBtn').addEventListener('click', reshuffle);
 
-  /* ── 정렬 / 필터 ── */
-  function sortArtists(list) {
-    return list.slice().sort(function (a, b) {
-      if (a.must !== b.must) return a.must ? -1 : 1;
-      return a.order - b.order;
-    });
+  /* ── 필터 / 정렬 ── */
+  function passClass(a) {
+    var v = clsOf(a.id);
+    if (state.tab === 'all') return true;
+    if (state.tab === 'unseen') return !v;
+    return v === state.tab;
   }
   function pass(a) {
-    if (state.tab === 'must' && !a.must) return false;
-    if ((state.tab === 'book' || state.tab === 'sns' || state.tab === 'poster') && a.cats.indexOf(state.tab) < 0) return false;
-    if ((state.tab === 'kr' || state.tab === 'jp' || state.tab === 'intl') && a.group !== state.tab) return false;
+    if (!passClass(a)) return false;
+    if (state.cat === 'must' && !a.must) return false;
+    if ((state.cat === 'book' || state.cat === 'sns' || state.cat === 'poster') && a.cats.indexOf(state.cat) < 0) return false;
+    if ((state.cat === 'kr' || state.cat === 'jp' || state.cat === 'intl') && a.group !== state.cat) return false;
     if (state.area && areaRegions(state.area).indexOf(a.region) < 0) return false;
-    if (state.favOnly && !isFav(a.id)) return false;
     if (state.tags.size) {
       var ok = true; state.tags.forEach(function (t) { if (a.tags.indexOf(t) < 0) ok = false; }); if (!ok) return false;
     }
     if (state.q) {
       var q = state.q.toLowerCase();
-      var hay = [a.name, a.en, a.region, a.field, a.era, a.tags.join(' '), a.trait, a.intro].join(' ').toLowerCase();
+      var hay = [a.name, a.en, a.region, a.field, a.era, a.tags.join(' '), a.trait || '', a.intro || '', a.profile || ''].join(' ').toLowerCase();
       if (hay.indexOf(q) < 0) return false;
     }
     return true;
   }
+  function sortList(list) {
+    return list.slice().sort(function (a, b) {
+      var ia = shuffleIndex[a.id], ib = shuffleIndex[b.id];
+      if (ia == null) ia = 99999; if (ib == null) ib = 99999;
+      return ia - ib;
+    });
+  }
 
-  /* ── 카드 HTML ── */
+  /* ── 카드 (핀터레스트형: 이미지 + 한글 작가명) ── */
   function paletteBars(hexes) {
     return '<div class="pc-bars">' + hexes.map(function (h) { return '<i style="background:' + esc(h) + '"></i>'; }).join('') + '</div>';
   }
+  function actButtonsHTML(a, v) {
+    return '<div class="card-acts">' + STATES.map(function (k) {
+      var on = v === k;
+      return '<button type="button" class="act ' + k + (on ? ' on' : '') + '" data-act="' + k + '" data-id="' + esc(a.id) + '" aria-label="' + STATE_LABEL[k] + '" aria-pressed="' + (on ? 'true' : 'false') + '" title="' + STATE_LABEL[k] + '">' + SVG[k] + '</button>';
+    }).join('') + '</div>';
+  }
   function cardHTML(a) {
-    var tags = a.tags.slice(0, 3).map(function (t) { return '<span>' + esc(t) + '</span>'; }).join('');
-    var acts = '<div class="card-acts">' +
-      '<button type="button" class="act fav' + (isFav(a.id) ? ' on' : '') + '" data-act="fav" data-id="' + esc(a.id) + '" aria-label="찜" title="찜">' + (isFav(a.id) ? '♥' : '♡') + '</button>' +
-      '<button type="button" class="act cmp' + (isCmp(a.id) ? ' on' : '') + '" data-act="cmp" data-id="' + esc(a.id) + '" aria-label="비교 담기" title="비교 담기">' + (isCmp(a.id) ? '✓' : '⇄') + '</button>' +
-      '</div>';
+    var v = clsOf(a.id);
+    var badge = v ? '<span class="card-state ' + v + '">' + STATE_LABEL[v] + '</span>' : '';
     var media;
     if (a.imgs.length) {
       var im = a.imgs[0];
       media = '<div class="card-img">' +
-        (a.must ? '<span class="card-badge">꼭 알아야 할</span>' : '') + acts +
         '<img src="' + esc(im.src) + '" width="' + im.w + '" height="' + im.h + '" alt="' + esc(a.name) + ' 대표작" loading="lazy" decoding="async">' +
+        badge + actButtonsHTML(a, v) +
         '</div>';
     } else {
-      media = '<div class="card-img palette-card">' +
-        (a.must ? '<span class="card-badge" style="position:static;display:inline-block;margin-bottom:10px">꼭 알아야 할</span>' : '') + acts.replace('class="card-acts"', 'class="card-acts" style="position:absolute"') +
-        paletteBars(a.palette) +
+      media = '<div class="card-img palette-card">' + badge + paletteBars(a.palette) +
         '<div class="pc-note">이미지 미확보 — 화풍 키워드와 팔레트로 정리했습니다.</div>' +
-        '</div>';
+        actButtonsHTML(a, v) + '</div>';
     }
     return '<article class="card" tabindex="0" role="button" aria-label="' + esc(a.name) + ' 상세 보기" data-card="' + esc(a.id) + '">' +
-      media +
-      '<div class="card-body">' +
-      '<div class="card-name">' + esc(a.name) + '<span class="en">' + esc(a.en) + '</span></div>' +
-      '<div class="card-meta">' + esc(a.region) + ' · ' + esc(a.field) + '</div>' +
-      '<div class="card-tags">' + tags + '</div>' +
-      '</div></article>';
+      media + '<div class="card-body"><div class="card-name">' + esc(a.name) + '</div></div></article>';
   }
 
   /* ── 렌더 ── */
   function renderAll() {
-    // 탭 상태
-    Array.prototype.forEach.call($('tabs').children, function (b) {
-      var on = b.getAttribute('data-tab') === state.tab;
+    var c = counts();
+    Array.prototype.forEach.call($('tabs').querySelectorAll('[data-tab]'), function (b) {
+      var k = b.getAttribute('data-tab');
+      var on = k === state.tab;
       b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false');
+      var s = b.querySelector('.tcnt'); if (s) s.textContent = c[k];
     });
-    // 태그 상태
+    Array.prototype.forEach.call($('catChips').querySelectorAll('[data-cat]'), function (b) {
+      b.classList.toggle('on', state.cat === b.getAttribute('data-cat'));
+    });
     Array.prototype.forEach.call($('tagChips').children, function (b) {
-      b.classList.toggle('on', state.tags.has(b.getAttribute('data-tag')));
+      if (b.getAttribute('data-tag')) b.classList.toggle('on', state.tags.has(b.getAttribute('data-tag')));
     });
     Array.prototype.forEach.call($('areaChips').children, function (b) {
       b.classList.toggle('on', state.area === b.getAttribute('data-area'));
     });
-    // 헤더 버튼
-    $('favCount').textContent = favs.length;
-    $('cmpCount').textContent = cmp.length;
-    $('favBtn').classList.toggle('on', state.favOnly);
-    $('cmpBtn').classList.toggle('on', cmp.length > 0);
-    var hasFilter = state.tab !== 'all' || state.tags.size > 0 || state.q !== '' || state.favOnly || state.area !== '';
+    var hasFilter = state.cat !== 'all' || state.tags.size > 0 || state.q !== '' || state.area !== '' || state.tab !== 'unseen';
     $('resetBtn').hidden = !hasFilter;
 
-    var list = sortArtists(ARTISTS.filter(pass));
+    var list = sortList(ARTISTS.filter(pass));
     $('grid').innerHTML = list.map(cardHTML).join('');
     $('empty').hidden = list.length > 0;
     $('resultCount').textContent = list.length + '명 표시 / 전체 ' + ARTISTS.length + '명';
     var info = [];
-    if (state.tab !== 'all') info.push('탭: ' + tabLabel(state.tab));
+    if (state.tab !== 'all') info.push('분류: ' + tabLabel(state.tab));
+    if (state.cat !== 'all') info.push('유형: ' + catLabel(state.cat));
     if (state.area) info.push('지역권: ' + state.area);
     if (state.tags.size) info.push('화풍: ' + Array.from(state.tags).join(' + '));
     if (state.q) info.push('검색: “' + state.q + '”');
-    if (state.favOnly) info.push('찜만 보기');
     $('activeInfo').textContent = info.join(' · ');
+  }
+
+  /* ── 저장/동기화 ── */
+  var DS = null;
+  try { if (window.DSync) DS = window.DSync.open('illustratorsGallery'); } catch (e) { DS = null; }
+  function saveLocal() {
+    try { localStorage.setItem(SKEY, JSON.stringify({ v: 2, items: items })); } catch (e) {}
+    try { localStorage.setItem(FKEY, JSON.stringify(wantIds())); } catch (e) {}
+  }
+  function pushRemote() {
+    if (!DS || DS.status() !== 'on') return;
+    try { DS.put('class_v2', { items: items }); } catch (e) {}
+    try { DS.put('favs', wantIds()); } catch (e) {}
+  }
+  function commit() {
+    saveLocal(); pushRemote(); renderAll(); refreshOpenDetail();
+  }
+  function restoreSnapshot(id, snap, msg) {
+    if (snap) { var s = clone(snap); s.at = Date.now(); items[id] = s; }
+    else { items[id] = { v: '', at: Date.now() }; }
+    commit();
+    if (msg) toast(msg);
+  }
+  function undoToast(msg, id, prev) {
+    toast(msg, { label: '실행 취소', fn: function () { restoreSnapshot(id, prev, '되돌렸습니다'); } });
   }
 
   /* ── 카드 클릭 위임 ── */
@@ -274,9 +418,7 @@
     var act = e.target.closest('.act');
     if (act) {
       e.stopPropagation();
-      var id = act.getAttribute('data-id');
-      if (act.getAttribute('data-act') === 'fav') toggleFav(id, true);
-      else if (act.getAttribute('data-act') === 'cmp') toggleCmp(id, true);
+      handleClass(act.getAttribute('data-act'), act.getAttribute('data-id'));
       return;
     }
     var card = e.target.closest('.card');
@@ -287,57 +429,169 @@
     var card = e.target.closest('.card');
     if (card && e.target === card) { e.preventDefault(); openDetail(card.getAttribute('data-card')); }
   });
+  $('grid').addEventListener('error', function (e) {
+    var img = e.target;
+    if (!img || img.tagName !== 'IMG') return;
+    var wrap = img.closest('.card-img');
+    if (wrap) { wrap.classList.add('imgfail'); img.remove(); }
+  }, true);
 
-  function toggleFav(id, rerender) {
-    var i = favs.indexOf(id);
-    if (i >= 0) { favs.splice(i, 1); toast('찜을 뺐습니다'); }
-    else { favs.push(id); toast('♥ 찜했습니다 — ‘찜’ 버튼으로 모아 보기'); }
-    saveFavs(); if (DS) DS.put('favs', favs);
-    if (rerender) renderAll();
-    refreshOpenDetail();
-  }
-  function toggleCmp(id, rerender) {
-    var i = cmp.indexOf(id);
-    if (i >= 0) { cmp.splice(i, 1); toast('비교에서 뺐습니다'); }
-    else {
-      if (cmp.length >= 2) { var drop = cmp.shift(); toast('최대 2명 — 먼저 담은 ‘' + (BY_ID[drop] ? BY_ID[drop].name : '') + '’을 빼고 담았습니다'); }
-      cmp.push(id);
-      toast('⇄ 비교에 담았습니다 (' + cmp.length + '/2) — 상단 ‘비교’ 버튼으로 나란히 보기');
+  /* ── 분류 동작 ── */
+  function handleClass(k, id) {
+    var a = BY_ID[id]; if (!a) return;
+    if (k === 'nope') { openReason(id); return; }
+    var cur = clsOf(id);
+    var prev = clone(items[id]);
+    if (cur === k) {
+      items[id] = { v: '', at: Date.now() };
+      commit();
+      undoToast('‘' + STATE_LABEL[k] + '’ 분류를 해제했습니다 — 미확인으로 되돌림', id, prev);
+      return;
     }
-    saveCmp();
-    if (rerender) renderAll();
-    refreshOpenDetail();
-    if (!$('cmpModal').hidden) buildCompare();
+    items[id] = { v: k, at: Date.now() };
+    commit();
+    var msg = k === 'done' ? '확인 완료 — 확인한 작가로 정리했습니다'
+      : k === 'want' ? '♥ 찜하기 — 더 알고 싶은 작가·스타일로 담았습니다'
+        : '숨기기 — 잠시 보관했습니다 (숨기기 탭에서 복구)';
+    undoToast(msg, id, prev);
+  }
+
+  /* ── 관심 없음 사유 모달 ── */
+  var reasonId = null, reasonSel = {};
+  function reasonCounts() {
+    var rc = {};
+    Object.keys(items).forEach(function (id) {
+      var e = items[id]; if (!e || e.v !== 'nope' || !Array.isArray(e.chips)) return;
+      e.chips.forEach(function (c) { if (REASON_BY[c]) rc[c] = (rc[c] || 0) + 1; });
+    });
+    return rc;
+  }
+  function sortedReasons() {
+    var rc = reasonCounts();
+    return REASONS.map(function (c, i) { return { c: c, i: i, n: rc[c.code] || 0 }; })
+      .sort(function (a, b) { return (b.n - a.n) || (a.i - b.i); })
+      .map(function (x) { return x.c; });
+  }
+  function renderReasonChips() {
+    var rc = reasonCounts();
+    $('reasonChips').innerHTML = sortedReasons().map(function (c) {
+      var on = !!reasonSel[c.code], n = rc[c.code] || 0;
+      return '<button type="button" class="rchip' + (on ? ' on' : '') + '" data-rchip="' + c.code + '" aria-pressed="' + (on ? 'true' : 'false') + '" title="' + esc(c.label) + (n ? ' · 누적 ' + n + '회 선택' : '') + '">' +
+        esc(c.label) + (n ? '<span class="rcnt">' + n + '</span>' : '') + '</button>';
+    }).join('');
+  }
+  function openReason(id) {
+    var a = BY_ID[id]; if (!a) return;
+    reasonId = id; reasonSel = {};
+    var cur = items[id] || {};
+    if (cur.v === 'nope' && Array.isArray(cur.chips)) cur.chips.forEach(function (c) { if (REASON_BY[c]) reasonSel[c] = 1; });
+    $('reasonArtist').textContent = a.name;
+    $('reasonMemo').value = cur.v === 'nope' ? (cur.memo || '') : '';
+    $('reasonClear').hidden = !clsOf(id);
+    renderReasonChips();
+    openModal($('reasonModal'));
+  }
+  $('reasonChips').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-rchip]'); if (!b) return;
+    var c = b.getAttribute('data-rchip');
+    if (reasonSel[c]) delete reasonSel[c]; else reasonSel[c] = 1;
+    renderReasonChips();
+  });
+  $('reasonCancel').addEventListener('click', function () { closeModal($('reasonModal')); });
+  $('reasonSave').addEventListener('click', function () {
+    var id = reasonId; if (!id) return;
+    var prev = clone(items[id]);
+    var chips = sortedReasons().filter(function (c) { return reasonSel[c.code]; }).map(function (c) { return c.code; });
+    var memo = ($('reasonMemo').value || '').trim().slice(0, 300);
+    var now = Date.now();
+    items[id] = { v: 'nope', at: now };
+    if (chips.length) items[id].chips = chips;
+    if (memo) items[id].memo = memo;
+    if (chips.length || memo) items[id].mat = now;
+    commit();
+    closeModal($('reasonModal'));
+    undoToast('관심 없음 — 저장하고 목록에서 숨겼습니다' + (chips.length ? ' · 사유 ' + chips.length + '개' : '') + (memo ? ' · 메모' : ''), id, prev);
+  });
+  $('reasonClear').addEventListener('click', function () {
+    var id = reasonId; if (!id) return;
+    var prev = clone(items[id]);
+    closeModal($('reasonModal'));
+    items[id] = { v: '', at: Date.now() };
+    commit();
+    undoToast('관심 없음 분류를 해제했습니다 — 미확인으로 되돌림', id, prev);
+  });
+
+  /* ── 상세 모달: 바로가기 ── */
+  function isOfficial(l) {
+    var lb = l.label || '';
+    if (/^공식 사이트$|^공식 스튜디오$|^작가 홈페이지$|^공식 스튜디오$/.test(lb)) return true;
+    if (/^(Moomin|Miffy) 공식 사이트/.test(lb)) return true;
+    return false;
+  }
+  function linkA(url, label, cls, title) {
+    return '<a class="lk' + (cls ? ' ' + cls : '') + '" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer"' + (title ? ' title="' + esc(title) + '"' : '') + '>' + esc(label) + ' ↗</a>';
+  }
+  function detailLinksHTML(a) {
+    var official = [], insta = [], others = [], wikiKo = null, wikiEn = null;
+    (a.links || []).forEach(function (l) {
+      if (isOfficial(l)) { official.push(l); return; }
+      if (l.label === '인스타그램') { insta.push(l); return; }
+      if (/알라딘 작가/.test(l.label)) return;
+      if (/Wikipedia|위키백과/i.test(l.label)) {
+        if (/ko\.wikipedia\.org/.test(l.url)) { if (!wikiKo) wikiKo = l; }
+        else if (/en\.wikipedia\.org/.test(l.url)) { if (!wikiEn) wikiEn = l; }
+        else if (/위키백과/.test(l.label)) { if (!wikiKo) wikiKo = l; } else { if (!wikiEn) wikiEn = l; }
+        return;
+      }
+      if (l.label === '공식 온라인숍') return; /* 쇼핑몰 버튼으로 표시 */
+      others.push(l);
+    });
+    var out = [], light = [];
+    official.slice(0, 2).forEach(function (l, i) {
+      out.push(linkA(l.url, i === 0 ? '공식 사이트' : '공식 사이트 ' + (i + 1), 'main', l.label + ' — ' + l.url));
+    });
+    insta.slice(0, 1).forEach(function (l) { out.push(linkA(l.url, '인스타그램', 'main', '작가 인스타그램 프로필 — ' + l.url)); });
+    (a.shops || []).forEach(function (s, i) { out.push(linkA(s.url, i === 0 ? '쇼핑몰' : '쇼핑몰 ' + (i + 1), 'main shop', s.label + ' — ' + s.url)); });
+    if (a.namuwiki) out.push(linkA(a.namuwiki, '나무위키', 'main wiki', '나무위키 문서 — ' + a.namuwiki));
+    else if (wikiKo) out.push(linkA(wikiKo.url, '한국어 위키피디아', 'main wiki', '한국어 위키백과 — ' + wikiKo.url));
+    else if (wikiEn) out.push(linkA(wikiEn.url, '영어 위키피디아', 'main wiki', '영어 위키백과 — ' + wikiEn.url));
+    if (a.aladin) light.push(linkA(a.aladin.url, a.aladin.label, 'light' + (a.aladin.search ? ' search' : ''), a.aladin.search ? '알라딘 공식 도서 검색 (보조)' : '알라딘 작가 페이지 — ' + a.aladin.url));
+    if (!a.namuwiki) light.push(linkA('https://namu.wiki/Search?q=' + encodeURIComponent(a.name), '나무위키 검색', 'light search', '나무위키에서 ‘' + a.name + '’ 검색 (공식 검색 URL)'));
+    others.forEach(function (l) { light.push(linkA(l.url, l.label, 'light other', l.label + ' — ' + l.url)); });
+    return out.join('') + light.join('');
   }
 
   /* ── 상세 모달 ── */
   function detailHTML(a) {
+    var v = clsOf(a.id);
     var gal;
     if (a.imgs.length) {
       var n = Math.min(a.imgs.length, 4);
       gal = '<div class="gal g' + n + '">' + a.imgs.slice(0, 4).map(function (im, i) {
-        return '<figure><img src="' + esc(im.src) + '" width="' + im.w + '" height="' + im.h + '" alt="' + esc(a.name) + ' 대표작 ' + (i + 1) + '">' +
-          (im.cap ? '<figcaption>' + esc(im.cap) + '</figcaption>' : '') + '</figure>';
-      }).join('') + '</div>';
+        var inner = '<img src="' + esc(im.src) + '" width="' + im.w + '" height="' + im.h + '" alt="' + esc(a.name) + ' 대표작 ' + (i + 1) + '" decoding="async">' +
+          (im.cap ? '<figcaption>' + esc(im.cap) + '</figcaption>' : '');
+        if (a.sourceUrl) {
+          return '<figure><a class="gal-a" href="' + esc(a.sourceUrl) + '" target="_blank" rel="noopener noreferrer" title="작품 출처 페이지 열기 — ' + esc(a.sourceUrl) + '">' + inner + '<span class="gal-out">원본 페이지 ↗</span></a></figure>';
+        }
+        return '<figure>' + inner + '</figure>';
+      }).join('') + '</div>' +
+        (a.sourceUrl ? '' : '<div class="gal-note">원본 링크 미확인 — 작품 출처는 아래 이미지 출처 표기를 참고하세요.</div>');
     } else {
       gal = '<div class="palette-card" style="margin:6px;border-radius:12px">' + paletteBars(a.palette) +
-        '<div class="pc-note">대표작 이미지 미확보 — 아래 공식 페이지에서 작품을 확인하고, 화풍은 키워드·팔레트로 참고하세요.</div></div>';
+        '<div class="pc-note">대표작 이미지 미확보 — 공식 페이지에서 작품을 확인하고, 화풍은 키워드·팔레트로 참고하세요.</div></div>';
     }
-    var links = a.links.map(function (l) {
-      return '<a href="' + esc(l.url) + '" target="_blank" rel="noopener">' + esc(l.label) + ' ↗</a>';
-    }).join('');
-    if (a.sourceUrl && !a.links.some(function (l) { return l.url === a.sourceUrl; })) {
-      links += '<a href="' + esc(a.sourceUrl) + '" target="_blank" rel="noopener">대표작 출처 ↗</a>';
-    }
-    var sw = a.palette.map(function (h) {
-      return '<div class="sw"><i style="background:' + esc(h) + '"></i><code>' + esc(h) + '</code></div>';
-    }).join('');
     var tags = a.tags.map(function (t) { return '<button type="button" data-tag="' + esc(t) + '">#' + esc(t) + '</button>'; }).join('');
     var credits = a.imgs.map(function (im) { return im.credit; }).filter(Boolean);
     var uniq = []; credits.forEach(function (c) { if (uniq.indexOf(c) < 0) uniq.push(c); });
     var creditLine = [];
     if (uniq.length) creditLine.push('이미지 출처: ' + uniq.join(' / '));
     if (a.creditNote) creditLine.push(a.creditNote);
+    if (!a.sourceUrl) creditLine.push('원본 링크 미확인');
+    var actions = '<div class="d-actions" role="group" aria-label="분류">' + STATES.map(function (k) {
+      var on = v === k;
+      var extra = (k === 'nope' && on && reasonSavedCount(a.id)) ? ' <span class="d-cnt">사유 ' + reasonSavedCount(a.id) + '</span>' : '';
+      return '<button type="button" class="d-btn ' + k + (on ? ' on' : '') + '" data-dact="' + k + '" data-id="' + esc(a.id) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + SVG[k] + '<span>' + STATE_LABEL[k] + (on ? ' ✓' : '') + '</span>' + extra + '</button>';
+    }).join('') + '</div>';
 
     return gal +
       '<div class="d-head">' +
@@ -348,20 +602,12 @@
       '</div>' +
       '<div class="d-tags">' + tags + '</div>' +
       '</div>' +
-      '<div class="d-actions">' +
-      '<button type="button" class="d-btn fav' + (isFav(a.id) ? ' on' : '') + '" data-dact="fav" data-id="' + esc(a.id) + '">' + (isFav(a.id) ? '♥ 찜함' : '♡ 찜하기') + '</button>' +
-      '<button type="button" class="d-btn cmp' + (isCmp(a.id) ? ' on' : '') + '" data-dact="cmp" data-id="' + esc(a.id) + '">' + (isCmp(a.id) ? '✓ 비교 담김' : '⇄ 비교 담기') + '</button>' +
-      (a.links[0] ? '<a class="d-btn primary" href="' + esc(a.links[0].url) + '" target="_blank" rel="noopener">' + esc(a.links[0].label) + ' ↗</a>' : '') +
-      '<button type="button" class="d-btn" data-dact="copy" data-id="' + esc(a.id) + '">프롬프트 포인트 복사</button>' +
-      '</div>' +
-      '<div class="d-grid">' +
-      '<section class="d-sec"><h3>소개</h3><p>' + esc(a.intro) + '</p></section>' +
-      '<section class="d-sec"><h3>화풍 특징</h3><p class="trait">' + esc(a.trait) + '</p></section>' +
-      '<section class="d-sec"><h3>색감 팔레트</h3><div class="swatches">' + sw + '</div><p class="palnote">' + esc(a.paletteNote) + '</p></section>' +
-      '<section class="d-sec"><h3>프롬프트 참고 포인트</h3><div class="prompt-box">' + esc(a.prompt) + '</div></section>' +
-      '<section class="d-sec full"><h3>공식 SNS · 웹 · 대표작 출처</h3><div class="d-links">' + links + '</div></section>' +
-      '</div>' +
-      (creditLine.length ? '<div class="d-credit">' + esc(creditLine.join(' · ')) + '</div>' : '');
+      actions +
+      '<div class="d-links">' + detailLinksHTML(a) + '</div>' +
+      '<div class="d-article">' +
+      '<p class="d-profile">' + esc(a.profile || ((a.intro || '') + ' ' + (a.trait || '')).trim()) + '</p>' +
+      (creditLine.length ? '<div class="d-credit">' + esc(creditLine.join(' · ')) + '</div>' : '') +
+      '</div>';
   }
 
   var detailId = null;
@@ -387,75 +633,27 @@
       var act = e.target.closest('[data-dact]');
       if (act) {
         var id = act.getAttribute('data-id'), k = act.getAttribute('data-dact');
-        if (k === 'fav') toggleFav(id, true);
-        else if (k === 'cmp') toggleCmp(id, true);
-        else if (k === 'copy') copyPrompt(BY_ID[id]);
+        handleClass(k, id);
         return;
       }
       var tg = e.target.closest('[data-tag]');
       if (tg) {
         var t = tg.getAttribute('data-tag');
         closeModal($('detailModal'));
-        state.tab = 'all'; state.q = ''; $('q').value = ''; state.favOnly = false; state.area = '';
+        state.tab = 'all'; state.cat = 'all'; state.q = ''; $('q').value = ''; state.area = '';
         state.tags = new Set([t]);
         renderAll(); window.scrollTo({ top: 0, behavior: 'smooth' });
         toast('‘' + t + '’ 화풍만 모아 봤습니다');
       }
     };
   }
-  function copyPrompt(a) {
-    var text = a.name + ' (' + a.en + ') — 프롬프트 참고 포인트\n' + a.prompt + '\n팔레트: ' + a.palette.join(' ');
-    var done = function () { toast('프롬프트 참고 포인트를 복사했습니다'); };
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text, done); });
-    } else fallbackCopy(text, done);
-  }
-  function fallbackCopy(text, done) {
-    var ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
-    document.body.appendChild(ta); ta.select();
-    try { document.execCommand('copy'); done(); } catch (e) { toast('복사에 실패했습니다'); }
-    document.body.removeChild(ta);
-  }
+  $('detailBody').addEventListener('error', function (e) {
+    var img = e.target;
+    if (!img || img.tagName !== 'IMG') return;
+    var fig = img.closest('figure'); if (fig) { fig.classList.add('imgfail'); img.remove(); }
+  }, true);
 
-  /* ── 비교 모달 ── */
-  function cmpCol(a, i) {
-    if (!a) {
-      return '<div class="cmp-col"><div class="cempty">아직 비어 있습니다.<br>작가 카드의 ⇄ 버튼으로 담아 주세요.</div></div>';
-    }
-    var im = a.imgs[0];
-    var img = im ? '<div class="cimg"><img src="' + esc(im.src) + '" width="' + im.w + '" height="' + im.h + '" alt="' + esc(a.name) + ' 대표작"></div>'
-      : '<div class="cempty">' + paletteBars(a.palette) + '<br>이미지 미확보 — 팔레트로 비교</div>';
-    var sw = a.palette.map(function (h) { return '<div class="sw"><i style="background:' + esc(h) + '"></i><code>' + esc(h) + '</code></div>'; }).join('');
-    var tg = a.tags.map(function (t) { return '<span>' + esc(t) + '</span>'; }).join('');
-    return '<div class="cmp-col" data-cmp-col="' + esc(a.id) + '">' + img +
-      '<div class="cmp-info">' +
-      '<div class="cmp-name"><h3>' + esc(a.name) + '<small>' + esc(a.en) + '</small></h3>' +
-      '<button type="button" class="cmp-remove" data-cact="remove" data-id="' + esc(a.id) + '">빼기 ✕</button></div>' +
-      '<div class="cmp-meta">' + esc(a.region) + ' · ' + esc(a.era) + ' · ' + esc(a.field) + '</div>' +
-      (a.must ? '<div class="cmp-meta" style="margin-top:4px"><span class="must-badge">꼭 알아야 할 작가</span></div>' : '') +
-      '<div class="cmp-row"><h4>화풍 태그</h4><div class="cmp-tags">' + tg + '</div></div>' +
-      '<div class="cmp-row"><h4>색감 팔레트</h4><div class="swatches">' + sw + '</div></div>' +
-      '<div class="cmp-row"><h4>화풍 특징</h4><p>' + esc(a.trait) + '</p></div>' +
-      '<div class="cmp-row"><h4>프롬프트 참고 포인트</h4><p>' + esc(a.prompt) + '</p></div>' +
-      '<div class="cmp-row"><h4>한 줄 소개</h4><p>' + esc(a.intro) + '</p></div>' +
-      '</div></div>';
-  }
-  function buildCompare() {
-    var a = BY_ID[cmp[0]] || null, b = BY_ID[cmp[1]] || null;
-    $('cmpSub').textContent = cmp.length === 2 ? '두 작가의 그림·화풍 태그·색감·프롬프트 포인트를 나란히 비교합니다.'
-      : '작가 카드의 ⇄ 버튼으로 최대 2명을 담습니다. (현재 ' + cmp.length + '/2)';
-    $('cmpBody').innerHTML = '<div class="cmp-grid">' + cmpCol(a, 0) + cmpCol(b, 1) + '</div>' +
-      (cmp.length === 2 ? '<div style="display:flex;justify-content:center;gap:8px;margin-top:14px"><button type="button" class="ghost-btn" data-cact="clear">비교 비우기</button></div>' : '');
-    $('cmpBody').onclick = function (e) {
-      var b2 = e.target.closest('[data-cact]'); if (!b2) return;
-      var k = b2.getAttribute('data-cact');
-      if (k === 'remove') toggleCmp(b2.getAttribute('data-id'), true);
-      else if (k === 'clear') { cmp = []; saveCmp(); renderAll(); buildCompare(); toast('비교를 비웠습니다'); }
-    };
-  }
-  function openCompare() { buildCompare(); openModal($('cmpModal')); }
-
-  /* ── 모달 공통 ── */
+  /* ── 모달 공통 (ESC + 바깥 클릭) ── */
   var stack = [];
   function openModal(el) {
     if (stack.indexOf(el) < 0) stack.push(el);
@@ -469,6 +667,7 @@
     stack = stack.filter(function (m) { return m !== el; });
     if (!stack.length) document.body.classList.remove('locked');
     if (el === $('detailModal')) detailId = null;
+    if (el === $('reasonModal')) reasonId = null;
   }
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && stack.length) { e.preventDefault(); closeModal(stack[stack.length - 1]); }
@@ -478,11 +677,30 @@
       if (e.target === m || e.target.hasAttribute('data-close')) closeModal(m);
     });
   });
-  window.__galleryAPI = { openDetail: openDetail, openCompare: openCompare, state: state, closeOpen: function () { if (stack.length) closeModal(stack[stack.length - 1]); } };
 
-  /* ── DSync (폰·PC 찜 동기화) ── */
-  var DS = null;
-  try { if (window.DSync) DS = window.DSync.open('illustratorsGallery'); } catch (e) { DS = null; }
+  /* ── DSync (폰·PC 분류 동기화) ── */
+  function mergeRemote(remoteItems) {
+    var changed = false;
+    Object.keys(remoteItems).forEach(function (id) {
+      if (!BY_ID[id]) return;
+      var b = normItem(remoteItems[id]); if (!b) return;
+      var a = items[id];
+      if (!a) { items[id] = b; changed = true; return; }
+      var ta = Number(a.at) || 0, tb = Number(b.at) || 0;
+      if (tb > ta) { items[id] = b; changed = true; }
+      else if (tb === ta && b.v && !a.v) { items[id] = b; changed = true; }
+    });
+    if (changed) { saveLocal(); renderAll(); refreshOpenDetail(); }
+  }
+  function mergeLegacyFavs(ids) {
+    var changed = false;
+    (ids || []).forEach(function (id) {
+      if (!BY_ID[id]) return;
+      var cur = items[id];
+      if (!cur) { items[id] = { v: 'want', at: 0 }; changed = true; }
+    });
+    if (changed) { saveLocal(); renderAll(); refreshOpenDetail(); }
+  }
   function updateSync() {
     var pill = $('syncPill'), txt = $('syncText');
     pill.classList.remove('on', 'off', 'wait');
@@ -494,13 +712,25 @@
   }
   if (DS) {
     DS.on(function (key, val) {
-      if (key !== 'favs' || !Array.isArray(val)) return;
-      val.forEach(function (id) { if (BY_ID[id] && favs.indexOf(id) < 0) favs.push(id); });
-      saveFavs(); renderAll(); refreshOpenDetail(); updateSync();
+      if (key === 'class_v2' && val && val.items && typeof val.items === 'object') mergeRemote(val.items);
+      else if (key === 'favs' && Array.isArray(val)) mergeLegacyFavs(val);
     });
-    DS.start().then(function (ok) { updateSync(); if (ok) DS.put('favs', favs); }).catch(function () { updateSync(); });
+    DS.start().then(function (ok) {
+      updateSync();
+      if (ok) {
+        var hasLocal = Object.keys(items).some(function (id) { return items[id] && items[id].v; });
+        if (hasLocal && !DS.value('class_v2')) { pushRemote(); }
+      }
+    }).catch(function () { updateSync(); });
   } else updateSync();
 
   /* ── 초기 렌더 ── */
+  saveLocal();
   renderAll();
+
+  window.__galleryAPI = {
+    openDetail: openDetail, openReason: openReason, closeOpen: function () { if (stack.length) closeModal(stack[stack.length - 1]); },
+    state: state, counts: counts, clsOf: clsOf, items: items, sortedReasons: sortedReasons, reshuffle: reshuffle,
+    currentIds: function () { return sortList(ARTISTS.filter(pass)).map(function (a) { return a.id; }); }
+  };
 })();
