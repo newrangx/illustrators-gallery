@@ -10,7 +10,7 @@
 <meta property="og:type" content="website">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=20261230">
 </head>
 <body>
 
@@ -27,7 +27,7 @@
     </div>
     <div class="top-actions">
       <button id="shuffleBtn" class="pill shuffle" type="button" title="목록 순서를 다시 섞습니다">🔀<span class="lbl"> 다시 섞기</span></button>
-      <span id="syncPill" class="pill sync" title="폰·PC 분류 동기화 (DSync)"><i></i><span id="syncText">연결 중</span></span>
+      <span id="syncPill" class="pill sync wait" role="status" aria-live="polite" title="폰·PC 분류 동기화 (DSync)"><i></i><span id="syncText">연결 중</span></span>
       <button id="themeBtn" class="icon-btn" type="button" aria-label="다크 모드 전환" title="다크 모드 전환">◐</button>
     </div>
   </div>
@@ -57,18 +57,21 @@
   <div class="wrap tabs" id="tabs" role="tablist"></div>
 </nav>
 
-<section class="filters">
+<section class="filters" id="filters">
   <div class="wrap">
     <div class="filter-row">
       <label class="search">
         <span class="sr">검색</span>
         <input id="q" type="search" autocomplete="off" placeholder="작가·태그·화풍 검색 (예: 과슈, 그림책, 여백)">
       </label>
+      <button id="filterToggle" class="ghost-btn filter-toggle" type="button" aria-expanded="false" aria-controls="filterPanel">필터 <span id="filterCount" class="fcnt" hidden>0</span><span id="filterCaret" aria-hidden="true">▾</span></button>
       <button id="resetBtn" class="ghost-btn" type="button" hidden>필터 초기화 ✕</button>
     </div>
-    <div class="areachips" id="areaChips" aria-label="지역권"></div>
-    <div class="catrow" id="catChips" aria-label="작가 유형"></div>
-    <div class="tagchips" id="tagChips" aria-label="화풍 태그"></div>
+    <div class="filter-panel" id="filterPanel">
+      <div class="areachips" id="areaChips" aria-label="지역권"></div>
+      <div class="catrow" id="catChips" aria-label="작가 유형"></div>
+      <div class="tagchips" id="tagChips" aria-label="화풍 태그"></div>
+    </div>
   </div>
 </section>
 
@@ -88,7 +91,7 @@
 
 <footer class="wrap foot">
   <p><b>출처</b> — 현역 50인: 뮤대리 조사 <i>유명일러스트레이터 SNS·국내보완</i>(2026-12-28) / 확장 94인(국내·일본 고전 판화·아시아·아프리카·중남미·유럽·북미): 작가 공식 사이트·인스타그램 공개 이미지·알라딘 도서 표지, 고전·꼭 알아야 할 작가 37인: Wikimedia Commons 퍼블릭 도메인·CC 및 각 공식 사이트. 존 클라센·크리스티안 로빈슨 대표 이미지는 도서 표지(Open Library · 작가 공식 사이트)로 교체했습니다. 모든 이미지는 화풍 참고용이며 저작권은 각 작가·권리자에게 있습니다.</p>
-  <p><b>그림 작가 스터디</b> — 벤치마킹 전용 작가 프로필 아카이브(165인 · 대표작 이미지 441장). 카드를 누르면 <b>작가 상세</b>(작품 이미지 → 기사형 단일 프로필 → 바로가기)가 열리고, 상단 분류 탭과 연동되는 <b>확인 완료 · 찜하기 · 숨기기 · 관심 없음</b> 4분류로 정리합니다. <b>관심 없음</b>은 사유 칩(누적 선택순 정렬) + 직접 메모와 함께 저장되고 실행 취소할 수 있습니다. <b>ESC</b> 또는 바깥을 누르면 닫힙니다. · 제작: 피클 (2026-12-29)</p>
+  <p><b>그림 작가 스터디</b> — 벤치마킹 전용 작가 프로필 아카이브(165인 · 대표작 이미지 441장). 카드를 누르면 <b>작가 상세</b>(작품 이미지 → 기사형 단일 프로필 → 바로가기)가 열리고, 상단 분류 탭과 연동되는 <b>확인 완료 · 찜하기 · 숨기기 · 관심 없음</b> 4분류로 정리합니다. <b>관심 없음</b>은 사유 칩(누적 선택순 정렬) + 직접 메모와 함께 저장되고 카드에 바로 표시되며 실행 취소할 수 있습니다. 분류는 폰·PC가 자동으로 합쳐 동기화됩니다(헤더 배지: 동기화됨·동기화 중·로컬 저장·오류). <b>ESC</b> 또는 바깥을 누르면 닫힙니다. · 제작: 피클 (2026-12-30)</p>
 </footer>
 
 <!-- 작가 상세 모달 -->
@@ -125,8 +128,9 @@
 
 <div id="toast" class="toast" role="status" hidden></div>
 
-<script src="dsync.js"></script>
-<script src="data.js"></script>
-<script src="app.js"></script>
+<script src="dsync.js?v=20261230"></script>
+<script src="data.js?v=20261230"></script>
+<script src="merge.js?v=20261230"></script>
+<script src="app.js?v=20261230"></script>
 </body>
 </html>

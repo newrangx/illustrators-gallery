@@ -75,7 +75,10 @@ body.locked{overflow:hidden}
 .pill.shuffle:active{transform:translateY(1px)}
 .pill.sync{cursor:default; color:var(--muted); font-weight:500; border-style:dashed}
 .pill.sync i{width:8px; height:8px; border-radius:50%; background:#c9c9c9; display:inline-block}
-.pill.sync.on i{background:#38a169}.pill.sync.off i{background:#b0b0b0}.pill.sync.wait i{background:#e0a100}
+.pill.sync.on i{background:#38a169}.pill.sync.off i{background:#b0b0b0}.pill.sync.wait i{background:#e0a100}.pill.sync.err i{background:#d4445c}
+.pill.sync.wait i{animation:syncPulse 1s ease-in-out infinite}
+@keyframes syncPulse{0%,100%{opacity:1}50%{opacity:.35}}
+.pill.sync.err{border-color:color-mix(in srgb, var(--fav) 55%, var(--line-2)); color:var(--fav)}
 .pill.sync.on{background:var(--elev); border-color:var(--line-2); color:var(--ink-2)}
 .icon-btn{width:36px; height:36px; border-radius:50%; border:1px solid var(--line-2); background:var(--elev); font-size:17px; display:grid; place-items:center}
 .icon-btn:hover{border-color:var(--accent); color:var(--accent)}
@@ -107,6 +110,7 @@ body.locked{overflow:hidden}
 .tab.on{background:var(--accent); border-color:var(--accent); color:var(--accent-ink)}
 .tab.on small{color:inherit; opacity:.78}
 .tab.unseen{font-weight:800}
+.tshort{display:none}
 .tab.done.on{background:var(--done); border-color:var(--done); color:#fff}
 .tab.want.on{background:var(--fav); border-color:var(--fav); color:#fff}
 .tab.hide.on{background:var(--hide); border-color:var(--hide); color:#fff}
@@ -116,6 +120,10 @@ html[data-theme="dark"] .tab.done.on,html[data-theme="dark"] .tab.hide.on,html[d
 
 /* ── filters ── */
 .filters{padding:12px 0 2px}
+.filter-toggle{display:none}
+.filter-panel{display:block}
+.fcnt{display:inline-flex; align-items:center; justify-content:center; min-width:18px; height:18px; padding:0 5px; border-radius:999px; background:var(--accent); color:var(--accent-ink); font-size:11px; font-weight:800; line-height:1}
+.fcnt[hidden]{display:none}
 .filter-row{display:flex; gap:8px; align-items:center}
 .search{flex:1; display:flex; max-width:640px}
 .search input{width:100%; height:40px; border-radius:12px; border:1px solid var(--line-2); background:var(--elev); padding:0 14px; font:inherit; font-size:14px; color:var(--ink); outline:none}
@@ -137,7 +145,7 @@ html[data-theme="dark"] .tab.done.on,html[data-theme="dark"] .tab.hide.on,html[d
 .tchip:hover{border-color:var(--accent); color:var(--accent)}
 .tchip.on{background:var(--accent); border-color:var(--accent); color:var(--accent-ink)}
 .tchip.on small{color:inherit; opacity:.8}
-.result-line{display:flex; flex-wrap:wrap; gap:8px 14px; align-items:baseline; padding:12px 0 4px; font-size:13px; color:var(--muted)}
+.result-line{display:flex; flex-wrap:wrap; gap:8px 14px; align-items:baseline; padding:12px 22px 4px; font-size:13px; color:var(--muted)}
 .result-line #resultCount{color:var(--ink-2); font-weight:700}
 .active-info{font-size:12.5px}
 .sort-note{margin-left:auto; font-size:11.5px; color:var(--muted); opacity:.85}
@@ -172,6 +180,14 @@ html[data-theme="dark"] .act{background:rgba(30,32,38,.9); color:#e8e8ec; border
 html[data-theme="dark"] .act.done.on,html[data-theme="dark"] .act.want.on,html[data-theme="dark"] .act.hide.on,html[data-theme="dark"] .act.nope.on{color:#12202a}
 .card-body{padding:10px 12px 12px}
 .card-name{font-size:16px; font-weight:800; line-height:1.3; letter-spacing:-.02em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+/* 관심 없음 카드에 저장된 사유 칩·메모를 바로 표시 */
+.card-why{margin-top:6px}
+.why-chips{display:flex; flex-wrap:wrap; gap:4px}
+.why-chip{display:inline-flex; align-items:center; padding:2px 6px; border-radius:6px; font-size:10.5px; font-weight:700; line-height:1.35; letter-spacing:-.01em; color:var(--nope); background:color-mix(in srgb, var(--nope) 11%, transparent); border:1px solid color-mix(in srgb, var(--nope) 30%, transparent)}
+.why-memo{margin-top:5px; padding:5px 7px; border-radius:8px; background:var(--chip); color:var(--ink-2); font-size:11.5px; line-height:1.45; word-break:break-word; white-space:pre-wrap; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden}
+.d-why{padding:10px 22px 0}
+.d-why .why-chip{font-size:12px; padding:3px 9px; border-radius:8px}
+.d-why .why-memo{font-size:13px; padding:8px 10px; -webkit-line-clamp:unset; display:block}
 
 /* 이미지 없는 카드(대체 팔레트 카드 — 5인) */
 .palette-card{padding:16px 16px 14px; background:linear-gradient(135deg, var(--bg-2), var(--elev))}
@@ -313,26 +329,45 @@ html[data-theme="dark"] .rchip.on{color:#12202a}
 
 @media (max-width:720px){
   .wrap{padding:0 12px}
-  .topbar-in{padding:8px 12px; gap:8px}
+  .topbar-in{padding:8px 12px; gap:6px}
   .brand h1{font-size:15px}
   .brand .sub{display:none}
   .brand-mark svg{width:26px; height:26px}
   .brand{gap:7px}
-  .tabs{padding:8px 12px}
+  .tabs{padding:6px 10px; gap:4px; overflow-x:visible}
   .tabs-wrap{top:49px}
+  .tab{flex:1 1 auto; justify-content:center; height:32px; padding:0 6px; gap:3px; font-size:11.5px; min-width:0}
+  .tab small{font-size:10px}
+  .tfull{display:none}
+  .tshort{display:inline}
   .top-actions{gap:4px}
-  .pill{padding:0 9px; font-size:12.5px; height:32px}
+  .pill{padding:0 8px; font-size:12px; height:32px}
   .pill .lbl{display:none}
-  .pill.shuffle .lbl{display:inline}
-  .pill.sync{display:none}
+  .pill.shuffle{padding:0; width:32px; justify-content:center}
+  .pill.shuffle .lbl{display:none}
+  .pill.sync{display:inline-flex; height:28px; padding:0 8px; font-size:11px; gap:4px; font-weight:600}
+  .pill.sync i{width:7px; height:7px}
   .icon-btn{width:32px; height:32px; font-size:15px}
   .tchip.more{background:var(--elev); border-style:dashed; color:var(--accent)}
   .taste-brief{font-size:12px}
+  .taste-toggle{padding:7px 0}
+  /* 모바일: 필터 패널은 기본 접힘 — '필터 ▾' 버튼으로 펼침 */
+  .filters{padding:8px 0 0}
+  .filter-row{gap:6px}
+  .filter-toggle{display:inline-flex; align-items:center; gap:4px; flex:0 0 auto}
+  .filter-panel{display:none}
+  .filters.open .filter-panel{display:block; padding-bottom:4px}
+  .search{min-width:0}
+  .search input{height:36px; font-size:13px; padding:0 11px}
+  .ghost-btn{height:36px; padding:0 10px; font-size:12.5px}
   .tchip,.cchip{height:28px; padding:0 9px; font-size:11.5px}
   .catrow,.tagchips,.areachips{gap:5px; margin-top:8px}
   .sort-note{margin-left:0; width:100%}
+  .result-line{padding:8px 12px 2px; gap:4px 10px}
   .card-body{padding:8px 9px 10px}
   .card-name{font-size:14px}
+  .why-chip{font-size:10px; padding:2px 5px}
+  .why-memo{font-size:11px}
   .act{width:27px; height:27px}
   .act svg{width:13px; height:13px}
   .card-acts{gap:4px; right:6px; bottom:6px}

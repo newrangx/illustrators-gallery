@@ -20,7 +20,7 @@
   var SB_KEY = 'sb_publishable_GWhczqZ14Jir3UytthydNg_9BBUNhCD';
   var TABLE = 'dashboard_state';
   var POLL_MS = 8000;              // 열려 있는 동안 서버 확인 주기
-  var RETRY_MS = 5 * 60 * 1000;    // 연결 실패(테이블 없음·오프라인) 뒤 다시 확인까지
+  var RETRY_MS = 4 * 1000;         // 연결 실패(테이블 없음·오프라인) 뒤 다시 확인까지
   var enc = encodeURIComponent;
 
   function request(qs, opt) {
@@ -174,7 +174,7 @@
       document.addEventListener('visibilitychange', function () {
         if (document.visibilityState === 'visible') refresh();
       });
-      global.addEventListener('online', function () { refresh(); });
+      global.addEventListener('online', function () { h.failedAt = 0; refresh(); });
     }
 
     return {
